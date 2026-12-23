@@ -66,8 +66,8 @@ const FORTUNES = [
     money: '나눠 쓰면 더 크게 돌아와요',
     love: '웃음 코드가 맞는 사람을 잡으세요',
     health: '크게 웃는 게 보약이에요',
-    color: '레몬색',
-    colorCode: '#f7e04b',
+    color: '검정',
+    colorCode: '#1d1b19',
     item: '즉석 사진',
   },
   {
