@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>2027 양 뽑기 운세</title>
+<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 연하장 이미지로 저장할 수 있다. 펠트 질감의 단순한 그림.">
+<meta name="description" content="돌아다니는 양을 한 마리 골라 2027년 새해 운세를 뽑아 보세요.">
+<meta property="og:title" content="2027 양 뽑기 운세">
+<meta property="og:description" content="돌아다니는 양을 한 마리 골라 새해 운세를 뽑아 보세요.">
+<meta property="og:image" content="assets/og.jpg">
+<meta name="theme-color" content="#64b23f">
+<link rel="icon" href="assets/icon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 첫 화면: 양이 돌아다니는 들판 -->
+<main id="field">
+  <canvas id="meadow" aria-hidden="true"></canvas>
+  <header>
+    <h1>돌아다니는 양을<br>한 마리 골라 보세요</h1>
+    <p>이름을 적으면 이름과 함께 운세가 나와요</p>
+    <input id="name" type="text" maxlength="8" placeholder="이름을 적어 주세요" aria-label="이름" autocomplete="off" enterkeyhint="done">
+  </header>
+  <button id="any" type="button">아무 양이나 뽑기</button>
+</main>
+
+<!-- 결과 화면 -->
+<section id="result" hidden>
+  <div class="stage">
+    <div class="hero">
+      <img class="year" src="assets/2027.webp" alt="2027">
+      <div class="puffs" aria-hidden="true"></div>
+      <img class="sheep" alt="">
+      <h2 id="title" tabindex="-1"><span id="who"></span> <span id="line"></span></h2>
+    </div>
+  </div>
+  <div class="sheet"><div class="detail">
+    <dl>
+      <dt>일</dt><dd id="work"></dd>
+      <dt>돈</dt><dd id="money"></dd>
+      <dt>사랑</dt><dd id="love"></dd>
+      <dt>건강</dt><dd id="health"></dd>
+    </dl>
+    <div class="lucky">
+      <div><span>행운의 색</span><b><i id="swatch"></i><span id="color"></span></b></div>
+      <div><span>행운의 물건</span><b id="item"></b></div>
+    </div>
+    <button id="save" class="btn red" type="button">이미지로 저장하기</button>
+    <button id="again" class="btn line" type="button">다시 뽑기</button>
+    <p id="status" role="status"></p>
+  </div></div>
+</section>
+
+<!-- 앱 안 브라우저처럼 바로 저장이 안 될 때 보여 주는 창 -->
+<dialog id="viewer" aria-label="저장할 이미지">
+  <p>이미지를 길게 누르거나 오른쪽 클릭해서 저장하세요</p>
+  <img id="card" alt="2027년 운세 연하장">
+  <button id="close" class="btn line" type="button">닫기</button>
+</dialog>
+
+<div id="wipe" aria-hidden="true"></div>
+<div id="felt" aria-hidden="true"></div>
+
+<!-- 가장자리를 보풀처럼 일어나게 하는 필터 -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="fuzz" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency=".42" numOctaves="2" seed="3"/>
+    <feDisplacementMap in="SourceGraphic" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="fuzz-text" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency=".42" numOctaves="2" seed="3"/>
+    <feDisplacementMap in="SourceGraphic" scale="1.1" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<script src="fortunes.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
