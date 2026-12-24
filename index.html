@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2027 양 뽑기 운세</title>
-<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 연하장 이미지로 저장할 수 있다. 펠트 질감의 단순한 그림.">
+<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 이미지로 저장하거나, 뽑은 양에 새해 인사를 적어 친구에게 연하장 링크로 보낼 수 있다. 가끔 나타나는 황금 양을 뽑으면 대박 운세가 나온다. 펠트 질감의 단순한 그림.">
 <meta name="description" content="돌아다니는 양을 한 마리 골라 2027년 새해 운세를 뽑아 보세요.">
 <meta property="og:title" content="2027 양 뽑기 운세">
 <meta property="og:description" content="돌아다니는 양을 한 마리 골라 새해 운세를 뽑아 보세요.">
@@ -38,10 +38,14 @@
       <img class="year" src="assets/2027.webp" alt="2027">
       <div class="puffs" aria-hidden="true"></div>
       <img class="sheep" alt="">
-      <h2 id="title" tabindex="-1"><span id="who"></span> <span id="line"></span></h2>
+      <h2 id="title" tabindex="-1"><span id="who"></span> <span id="line"></span> <span id="from"></span></h2>
     </div>
   </div>
   <div class="sheet"><div class="detail">
+    <!-- 받은 연하장에서만: 보낸 사람이 뽑은 운세 -->
+    <div id="lead" hidden><p id="lead-who"></p><h3 id="lead-title"></h3></div>
+
+    <div id="fortune">
     <dl>
       <dt>일</dt><dd id="work"></dd>
       <dt>돈</dt><dd id="money"></dd>
@@ -52,8 +56,31 @@
       <div><span>행운의 색</span><b><i id="swatch"></i><span id="color"></span></b></div>
       <div><span>행운의 물건</span><b id="item"></b></div>
     </div>
-    <button id="save" class="btn red" type="button">이미지로 저장하기</button>
-    <button id="again" class="btn line" type="button">다시 뽑기</button>
+    </div>
+
+    <div id="actions">
+      <button id="send" class="btn red" type="button">친구에게 연하장 보내기</button>
+      <button id="save" class="btn line" type="button">이미지로 저장하기</button>
+      <button id="again" class="btn line" type="button">다시 뽑기</button>
+    </div>
+
+    <!-- 연하장 쓰기 -->
+    <form id="write" tabindex="-1" aria-label="연하장 쓰기" hidden>
+      <div id="sender"><label for="by">보내는 사람</label><input id="by" class="box" type="text" maxlength="8" autocomplete="off"></div>
+      <label for="to">받는 사람</label>
+      <input id="to" class="box" type="text" maxlength="8" autocomplete="off" enterkeyhint="next">
+      <div class="tone" role="radiogroup" aria-label="말투">
+        <label><input type="radio" name="tone" value="0" checked><span id="tone0"></span></label>
+        <label><input type="radio" name="tone" value="1"><span id="tone1"></span></label>
+      </div>
+      <label for="msg">새해 인사 한마디</label>
+      <div class="msg"><textarea id="msg" class="box" rows="2" maxlength="40"></textarea><small id="count"></small></div>
+      <button class="btn red" type="submit">연하장 링크 보내기</button>
+      <button id="save-card" class="btn line" type="button">연하장 이미지로 저장하기</button>
+      <button id="back" class="btn line" type="button">운세로 돌아가기</button>
+    </form>
+
+    <button id="mine" class="btn red" type="button" hidden>나도 양 뽑기</button>
     <p id="status" role="status"></p>
   </div></div>
 </section>
@@ -63,6 +90,13 @@
   <p>이미지를 길게 누르거나 오른쪽 클릭해서 저장하세요</p>
   <img id="card" alt="2027년 운세 연하장">
   <button id="close" class="btn line" type="button">닫기</button>
+</dialog>
+
+<!-- 자동 복사가 막혔을 때 직접 복사하는 창 -->
+<dialog id="linkbox" aria-label="연하장 링크">
+  <p>아래 링크를 복사해서 보내 주세요</p>
+  <textarea id="link" class="box" rows="4" readonly aria-label="연하장 링크"></textarea>
+  <button id="close-link" class="btn line" type="button">닫기</button>
 </dialog>
 
 <div id="wipe" aria-hidden="true"></div>
