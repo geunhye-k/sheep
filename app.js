@@ -18,7 +18,9 @@ const FLEECE = [
   { name: '점박이 털', legs: [-24, -13, 12, 23], belly: 21, half: 45, tall: 52, big: 410, room: 330 },
   { name: '층층 털', legs: [-26, -15, 14, 25], belly: 25, half: 42, tall: 67, big: 396, room: 286 },
   { name: '황금 털', legs: [-22, -10, 12, 24], belly: 22, half: 47, tall: 62, big: 438, room: 330 },
+  { name: '늑대', legs: [-22, -10, 12, 24], belly: 22, half: 47, tall: 62, big: 330, room: 250 },
 ];
+const WOLF = 13, WOLF_CHANCE = 1 / 12; // 고른 양이 늑대일 확률. 두 번 잇달아 나오지는 않는다
 const GOLD = 12, GOLD_CHANCE = 1 / 70; // 황금 양은 평균 70판에 한 번 들판에 나타난다
 const TOP = 184, BOTTOM = 562; // 결과 화면에서 털이 시작하고 끝나는 높이 (너비 390 기준)
 
@@ -27,13 +29,13 @@ const loadImage = src => new Promise((ok, no) => {
 });
 const cache = {};
 const load = src => cache[src] ??= loadImage(src).catch(e => { delete cache[src]; throw e; });
-const sheepSrc = t => `assets/sheep-${t === GOLD ? 'gold' : t + 1}.webp`;
+const sheepSrc = t => `assets/sheep-${{ [GOLD]: 'gold', [WOLF]: 'wolf' }[t] ?? t + 1}.webp`;
 const fortunesOf = type => type === GOLD ? GOLD_FORTUNES : FORTUNES;
 
 /* ───────── 들판 ───────── */
 const canvas = $('meadow'), ctx = canvas.getContext('2d');
 const CELL_W = 86, CELL_H = 92, BAKED = .66; // flock.webp 한 칸 크기와 그려진 배율
-let W, H, S, top0, titleRight, flock = [], golden = false, atlas, goldAtlas, raf = 0, last = 0, chosen = null, lifted = false; // lifted: 고른 양이 들판에서 들어 올려졌는지
+let W, H, S, top0, titleRight, flock = [], golden = false, chase = null, atlas, goldAtlas, raf = 0, last = 0, chosen = null, lifted = false; // lifted: 고른 양이 들판에서 들어 올려졌는지
 const rand = (a, b) => a + Math.random() * (b - a);
 
 function resize() {
@@ -71,11 +73,13 @@ function placeGold() {
   if (!golden || !flock.length) return;
   const seen = flock.filter(a => a.x > 60 && a.x < W - 60 && a.y > top0 + 30 * S && a.y < H - 60 * S);
   const a = seen[Math.floor(Math.random() * seen.length)];
-  if (a) a.type = GOLD;
+  if (a) { a.type = GOLD; if (chase) { chase.a = a; flee(); } }
 }
 
 function move(dt) {
+  if (chase) runChase(dt);
   for (const a of flock) {
+    if (a === chase?.a) continue;
     a.rest += dt;
     if (a.moving && a.rest > 0 && Math.random() < dt * .22) { a.moving = false; a.rest = rand(-2.2, -.7); }
     else if (!a.moving && a.rest > 0) {
@@ -83,7 +87,8 @@ function move(dt) {
       if (Math.random() < .45) a.dir *= -1;
     }
     if (a.moving) {
-      a.x += a.dir * a.speed * dt; a.y += a.slope * a.speed * dt; a.step += a.speed * dt * .42;
+      const v = a.speed * (chase ? 2.4 : 1); // 추격전에서는 모두 우왕좌왕
+      a.x += a.dir * v * dt; a.y += a.slope * v * dt; a.step += v * dt * .42;
     }
     // 자기 자리에서 너무 멀어지면 돌아온다 (한쪽으로 몰리지 않게)
     const far = 120 * S;
@@ -99,7 +104,8 @@ function move(dt) {
   }
   // 너무 겹치면 살짝 밀어내기
   for (let i = 0; i < flock.length; i++) for (let j = i + 1; j < flock.length; j++) {
-    const a = flock[i], b = flock[j], dx = (b.x - a.x) / (96 * S), dy = (b.y - a.y) / (74 * S), d = dx * dx + dy * dy;
+    const a = flock[i], b = flock[j]; if (a === chase?.a || b === chase?.a) continue;
+    const dx = (b.x - a.x) / (96 * S), dy = (b.y - a.y) / (74 * S), d = dx * dx + dy * dy;
     if (d < 1 && d > 0) { const k = (1 - Math.sqrt(d)) * dt * 60; a.x -= Math.sign(dx) * k; b.x += Math.sign(dx) * k; a.y -= Math.sign(dy) * k * .7; b.y += Math.sign(dy) * k * .7; }
   }
 }
@@ -107,19 +113,26 @@ function move(dt) {
 function draw() {
   ctx.clearRect(0, 0, W, H);
   if (!atlas) return;
-  for (const a of [...flock].sort((p, q) => p.y - q.y)) {
-    if (a === chosen && lifted) continue;
-    const f = FLEECE[a.type], walk = a.moving && !chosen;
-    ctx.save();
-    ctx.translate(a.x, a.y); ctx.scale(a.dir * S, S);
-    ctx.strokeStyle = INK; ctx.lineWidth = 4.8; ctx.lineCap = 'round'; ctx.beginPath();
-    f.legs.forEach((x, i) => { ctx.moveTo(x, f.belly - 7); ctx.lineTo(x + (walk ? Math.sin(a.step + (i % 2) * Math.PI) * 6 : 0), f.belly + 17); });
-    ctx.stroke();
-    const k = 1 / BAKED, bob = walk ? -Math.abs(Math.sin(a.step)) * 2.5 : 0;
-    const gold = a.type === GOLD && goldAtlas, cell = a.type === GOLD ? 0 : a.type;
-    ctx.drawImage(gold || atlas, cell % 4 * CELL_W * 3, Math.floor(cell / 4) * CELL_H * 3, CELL_W * 3, CELL_H * 3, -41 * k, -56 * k + bob, CELL_W * k, CELL_H * k);
-    ctx.restore();
+  for (const a of [...flock].sort((p, q) => p.y - q.y)) if (!(a === chosen && lifted) && a !== chase?.a) drawSheep(a);
+  if (chase) {
+    // 황금 양만 비추고 나머지는 어둡게
+    const { a } = chase, light = ctx.createRadialGradient(a.x, a.y, 50 * S, a.x, a.y, 240 * S);
+    light.addColorStop(0, 'rgba(27,14,10,0)'); light.addColorStop(1, 'rgba(27,14,10,.68)');
+    ctx.fillStyle = light; ctx.fillRect(0, 0, W, H);
+    drawSheep(a, 1.3);
   }
+}
+function drawSheep(a, zoom = 1) {
+  const f = FLEECE[a.type], walk = a.moving && !chosen;
+  ctx.save();
+  ctx.translate(a.x, a.y); ctx.scale(a.dir * S * zoom, S * zoom);
+  ctx.strokeStyle = INK; ctx.lineWidth = 4.8; ctx.lineCap = 'round'; ctx.beginPath();
+  f.legs.forEach((x, i) => { ctx.moveTo(x, f.belly - 7); ctx.lineTo(x + (walk ? Math.sin(a.step + (i % 2) * Math.PI) * 6 : 0), f.belly + 17); });
+  ctx.stroke();
+  const k = 1 / BAKED, bob = walk ? -Math.abs(Math.sin(a.step)) * 2.5 : 0;
+  const gold = a.type === GOLD && goldAtlas, cell = a.type === GOLD ? 0 : a.type;
+  ctx.drawImage(gold || atlas, cell % 4 * CELL_W * 3, Math.floor(cell / 4) * CELL_H * 3, CELL_W * 3, CELL_H * 3, -41 * k, -56 * k + bob, CELL_W * k, CELL_H * k);
+  ctx.restore();
 }
 
 function tick(now) {
@@ -140,15 +153,111 @@ function sheepAt(x, y) {
   }
   return best;
 }
-canvas.addEventListener('click', e => { const a = sheepAt(e.clientX, e.clientY); if (a) pick(a); });
+canvas.addEventListener('click', e => { const a = sheepAt(e.clientX, e.clientY); if (a) touch(a); });
+canvas.addEventListener('pointerdown', e => { if (chase) grab(e.clientX, e.clientY); });
 canvas.addEventListener('pointermove', e => { canvas.style.cursor = sheepAt(e.clientX, e.clientY) ? 'pointer' : ''; });
 $('any').addEventListener('click', () => {
+  if (chase) return caught();
   const seen = flock.filter(a => a.x > 0 && a.x < W && a.y < H);
   pick(seen[Math.floor(Math.random() * seen.length)]);
 });
 
+function checkBirth() {
+  const birth = $('birth').value.trim();
+  if (!birth || parseBirth(birth)) return true;
+  hint('생일을 19950312처럼 적어 주세요'); $('birth').focus(); return false;
+}
+// 양을 누르면 메에. 황금 양은 바로 잡히지 않고 도망간다
+function touch(a) {
+  if (chosen || chase || performance.now() - chaseEnd < 500 || !checkBirth()) return;
+  Sound.play('baa', 0, 1.25 - FLEECE[a.type].tall / 260 + rand(-.08, .08));
+  if (a.type === GOLD && !calm) startChase(a); else pick(a);
+}
+const showSound = () => { $('sound').classList.toggle('off', !Sound.on); $('sound').setAttribute('aria-pressed', Sound.on); };
+$('sound').addEventListener('click', () => { Sound.on = !Sound.on; showSound(); Sound.play('baa'); });
+showSound();
+
+/* ───────── 황금 양 추격전 ───────── */
+const CHASE_TIME = 15, CATCHES = 3; // 15초 안에 세 번 누르면 잡힌다
+let chaseEnd = -1e9;
+function startChase(a) {
+  $('name').blur(); $('birth').blur();
+  chase = { a, hits: 0, left: CHASE_TIME, rest: 0 };
+  $('field').classList.add('chasing'); $('chase').hidden = false;
+  say3('황금 양이다!\n도망가기 전에 잡으세요', `${CATCHES}번 누르면 잡을 수 있어요`);
+  $('time').style.transform = ''; Sound.play('dash', .25); flee();
+}
+function say3(title, text) { $('chase-title').textContent = title; $('chase-text').textContent = text; }
+// 멀리 떨어진 곳을 골라 달아난다
+function flee() {
+  const { a } = chase, x0 = 50, x1 = W - 50, y0 = Math.min(top0 + 24, H - 160), y1 = H - 56;
+  let far = -1;
+  for (let i = 0; i < 6; i++) {
+    const x = rand(x0, x1), y = rand(y0, y1), d = Math.min(Math.hypot(x - a.x, y - a.y), 560);
+    if (d > far) { far = d; chase.x = x; chase.y = y; }
+  }
+}
+function runChase(dt) {
+  const c = chase, a = c.a, before = Math.ceil(c.left);
+  if (!c.gone) {
+    c.left -= dt; $('time').style.transform = `scaleX(${Math.max(0, c.left / CHASE_TIME)})`;
+    if (Math.ceil(c.left) !== before && c.left > 0) Sound.play('tick');
+    if (c.left <= 0) { // 시간이 다 되면 화면 밖으로
+      c.gone = true; c.rest = 0; c.x = a.x < W / 2 ? -90 : W + 90; c.y = a.y;
+      say3('놓쳤어요!', '황금 양은 다음에 또 나타나요'); Sound.play('lose');
+    }
+  }
+  c.rest -= dt; a.moving = c.rest <= 0;
+  if (!a.moving) return;
+  const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy), v = (250 + 55 * c.hits) * Math.min(1.7, Math.max(1, W / 620)) * (c.gone ? 1.6 : 1) * dt;
+  if (Math.abs(dx) > 4) a.dir = Math.sign(dx);
+  a.step += dt * 20;
+  if (d > v) { a.x += dx / d * v; a.y += dy / d * v; return; }
+  a.x = c.x; a.y = c.y;
+  if (!c.gone) { c.rest = rand(.25, .5); flee(); return; } // 잠깐 숨을 고르는 틈이 기회
+  if (!c.wait) { c.wait = true; setTimeout(() => { if (chase === c) { golden = false; stopChase(); a.type = 0; a.x = a.homeX; a.y = a.homeY; } }, 1200); }
+}
+function stopChase() {
+  chase = null; chaseEnd = performance.now();
+  $('field').classList.remove('chasing'); $('chase').hidden = true;
+}
+function caught() { const { a } = chase; stopChase(); pick(a); }
+function grab(x, y) {
+  const c = chase, { a } = c;
+  if (c.gone || Math.hypot(x - a.x, y - a.y) > Math.max(56, 74 * S)) return;
+  if (++c.hits >= CATCHES) return caught();
+  Sound.play('dash'); c.rest = 0; flee();
+  say3(['앗, 도망갔다!', '거의 다 잡았어요!'][c.hits - 1], `${CATCHES - c.hits}번만 더 누르세요`);
+  $('field').animate?.([0, -9, 8, -6, 4, 0].map(x => ({ transform: `translateX(${x}px)` })), 260);
+}
+
+// 금가루: 위에서 쏟아져 내린다
+let dustRun = 0;
+function pourGold(wait) {
+  const c = $('dust'), g = c.getContext('2d'), dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight, run = ++dustRun, start = performance.now() + wait;
+  c.hidden = false; c.width = w * dpr; c.height = h * dpr; g.scale(dpr, dpr);
+  const bits = Array.from({ length: Math.min(1100, Math.round(520 + w * h / 2600)) }, () => ({
+    x: rand(0, w), t: rand(0, 1) ** 1.4 * 3.6, v: rand(.45, 1) * h * .62 + 90, r: Math.random() < .12 ? rand(7, 12) : rand(2, 6), sway: rand(8, 34), w: rand(2, 6), p: rand(0, 6),
+    c: ['#f5bd2b', '#ffd86b', '#d9961a', '#fff0b8'][Math.floor(rand(0, 4))],
+  }));
+  (function frame(now) {
+    if (run !== dustRun) return;
+    const s = (now - start) / 1000; let alive = s < 0;
+    g.clearRect(0, 0, w, h);
+    for (const b of bits) {
+      const age = s - b.t; if (age < 0) { alive = true; continue; }
+      const y = -14 + b.v * age + 60 * age * age; if (y > h + 14) continue;
+      alive = true;
+      g.save(); g.translate(b.x + Math.sin(age * 2 + b.p) * b.sway, y); g.rotate(b.p + age * 2); g.scale(1, .25 + .75 * Math.abs(Math.cos(age * b.w + b.p)));
+      g.fillStyle = b.c; g.beginPath(); g.moveTo(-b.r, -b.r * .3); g.lineTo(-b.r * .2, -b.r); g.lineTo(b.r, -b.r * .4); g.lineTo(b.r * .6, b.r * .8); g.lineTo(-b.r * .7, b.r * .7); g.fill(); g.restore();
+    }
+    if (alive) requestAnimationFrame(frame); else c.hidden = true;
+  })(performance.now());
+}
+const stopGold = () => { dustRun++; $('dust').hidden = true; };
+
 /* ───────── 뽑기 ───────── */
-let lastFortune = null, current = null, cardReady = null; // current: 지금 뽑은 운세
+let lastFortune = null, lastWolf = false, current = null, cardReady = null; // current: 지금 뽑은 운세
 
 // '해' → '해예요!', 받침이 있는 말로 끝나면 '이에요!'
 function polite(title) {
@@ -195,17 +304,21 @@ function showFortune(f) {
 }
 // 아래쪽에 무엇을 보여 줄지: fortune(내 운세), write(연하장 쓰기), card(받은 연하장)
 function setMode(mode) {
-  $('mine').hidden = mode !== 'card';
+  $('mine').hidden = mode !== 'card'; $('wolf').hidden = mode !== 'wolf';
+  $('coupon').hidden = !(mode === 'fortune' && current?.type === GOLD);
   $('lead').hidden = !(mode === 'card' || mode === 'fortune' && current?.f.saju);
-  $('fortune').hidden = mode === 'write'; $('write').hidden = mode !== 'write'; $('actions').hidden = mode !== 'fortune';
+  $('fortune').hidden = mode === 'write' || mode === 'wolf'; $('write').hidden = mode !== 'write'; $('actions').hidden = mode !== 'fortune';
   $('status').textContent = '';
 }
 // 결과 화면을 열고 양이 한 바퀴 도는 모션을 보여 준다
-async function open(a, type, img) {
+// swap: 도는 사이에 바꿔치기할 그림 (늑대)
+async function open(a, type, img, swap) {
   const result = $('result'), sheep = document.querySelector('.sheep');
   if (img) { sheep.src = img.src; await sheep.decode().catch(() => {}); }
   result.classList.add('flying'); result.hidden = false;
   lifted = true; draw(); scrollTo(0, 0);
+  if (swap) setTimeout(() => { sheep.src = swap.src; }, calm ? 0 : WALK_IN + 10 * FRAME);
+  if (!calm) Sound.play('pop', LANDING / 1000);
   if (!calm && sheep.animate) await reveal(a, FLEECE[type]).catch(() => {});
   result.classList.remove('flying');
   $('field').hidden = true; cancelAnimationFrame(raf);
@@ -254,12 +367,15 @@ function reveal(a, fleece) {
 
 async function pick(a) {
   if (chosen) return;
-  const birth = $('birth').value.trim(), day = parseBirth(birth);
-  if (birth && !day) { hint('생일을 19950312처럼 적어 주세요'); $('birth').focus(); return; }
+  if (!checkBirth()) return;
+  const day = parseBirth($('birth').value);
   $('name').blur(); $('birth').blur();
   chosen = a; cancelAnimationFrame(raf);
   flock.forEach(o => { if (o !== a) o.dir = a.x < o.x ? -1 : 1; }); // 다른 양들이 쳐다본다
   draw();
+
+  lastWolf = a.type !== GOLD && !lastWolf && Math.random() < WOLF_CHANCE;
+  if (lastWolf) return meetWolf(a);
 
   const list = fortunesOf(a.type), name = $('name').value.trim();
   // 생일을 적었으면 사주로, 아니면 무작위로. 황금 양은 언제나 대박 운세
@@ -270,10 +386,26 @@ async function pick(a) {
   current = { f, type: a.type, name, text: layout(a.type, f.title, name, !!f.saju) };
   if (f.saju) showSaju(f);
   showWool(a.type, current.text); showFortune(f); setMode('fortune');
+  if (a.type === GOLD) {
+    $('coupon-title').textContent = COUPON.title; $('coupon-text').textContent = COUPON.text;
+    $('coupon-time').textContent = '잡은 시각 ' + new Date().toLocaleString('ko-KR', { dateStyle: 'long', timeStyle: 'medium' });
+    if (!calm) pourGold(LANDING);
+    Sound.play('win', calm ? 0 : LANDING / 1000);
+  }
   await open(a, a.type, img);
   cardReady = makeImage(current); cardReady.catch(() => {});
 }
+async function meetWolf(a) {
+  const [img, wolf] = await Promise.all([load(sheepSrc(a.type)), load(sheepSrc(WOLF)), load('assets/2027.webp')].map(p => p.catch(() => null)));
+  if (wolf) await wolf.decode().catch(() => {});
+  showWool(WOLF, { who: '양털을 뒤집어쓴', lines: ['늑대다!'], from: '', small: 19, large: 44, center: (TOP + BOTTOM) / 2 + 14 });
+  setMode('wolf');
+  Sound.play('howl', calm ? 0 : LANDING / 1000 + .1);
+  await open(a, a.type, img, wolf);
+}
+$('retry').addEventListener('click', () => backToField());
 function backToField() {
+  stopGold();
   $('result').hidden = true; $('field').hidden = false; document.body.classList.remove('received');
   chosen = null; lifted = false; current = null; cardReady = null;
   scrollTo(0, 0); resize(); rollGold(); startField();
@@ -328,7 +460,7 @@ const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.r
 function readCard() {
   if (!location.hash.startsWith('#card=')) return null;
   try {
-    const [to, msg, by, formal, type, n] = decode(location.hash.slice(6)), f = FLEECE[type] && (Array.isArray(n) ? type !== GOLD && sajuFortune(n, type) : fortunesOf(type)[n]);
+    const [to, msg, by, formal, type, n] = decode(location.hash.slice(6)), f = FLEECE[type] && type !== WOLF && (Array.isArray(n) ? type !== GOLD && sajuFortune(n, type) : fortunesOf(type)[n]);
     if (!f || ![to, msg, by].every(s => typeof s === 'string') || !tidy(msg)) return null;
     return { to: cut(to.trim(), 8), msg: tidy(msg), by: cut(by.trim(), 8), formal: !!formal, type, f };
   } catch { return null; }

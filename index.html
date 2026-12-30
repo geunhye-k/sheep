@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2027 양 뽑기 운세</title>
-<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 이미지로 저장하거나, 뽑은 양에 새해 인사를 적어 친구에게 연하장 링크로 보낼 수 있다. 생일을 적으면 태어난 날의 간지로 보는 간단한 2027년 사주 운세가 나오고, 가끔 나타나는 황금 양을 뽑으면 대박 운세가 나온다. 펠트 질감의 단순한 그림.">
+<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 이미지로 저장하거나, 뽑은 양에 새해 인사를 적어 친구에게 연하장 링크로 보낼 수 있다. 생일을 적으면 태어난 날의 간지로 보는 간단한 2027년 사주 운세가 나오고, 가끔 나타나는 황금 양은 도망가고, 잡으면 금가루가 쏟아지며 대박 운세와 커피 쿠폰 안내가 나온다. 양털을 뒤집어쓴 늑대가 섞여 있기도 하다. 펠트 질감의 단순한 그림.">
 <meta name="description" content="돌아다니는 양을 한 마리 골라 2027년 새해 운세를 뽑아 보세요.">
 <meta property="og:title" content="2027 양 뽑기 운세">
 <meta property="og:description" content="돌아다니는 양을 한 마리 골라 새해 운세를 뽑아 보세요.">
@@ -31,6 +31,15 @@
     <input id="birth" type="text" inputmode="numeric" maxlength="10" placeholder="양력 생일 8자리" aria-label="양력 생년월일 8자리, 예: 19950312" autocomplete="off" enterkeyhint="done">
     </div>
   </header>
+  <!-- 황금 양 추격전 -->
+  <div id="chase" hidden>
+    <p id="chase-title" role="status"></p>
+    <p id="chase-text"></p>
+    <div class="time" aria-hidden="true"><i id="time"></i></div>
+  </div>
+  <button id="sound" type="button" aria-label="소리">
+    <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500Z" fill="currentColor"/><path class="wave" d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/><path class="mute" d="M16 9.500l5 5M21 9.500l-5 5"/></svg>
+  </button>
   <button id="any" type="button">아무 양이나 뽑기</button>
 </main>
 
@@ -45,6 +54,16 @@
     </div>
   </div>
   <div class="sheet"><div class="detail">
+    <!-- 황금 양을 잡았을 때만 -->
+    <div id="coupon" hidden><b id="coupon-title"></b><p id="coupon-text"></p><small id="coupon-time"></small></div>
+
+    <!-- 늑대를 뽑았을 때만 -->
+    <div id="wolf" hidden>
+      <h3>양인 줄 알았죠?</h3>
+      <p>늑대가 운세를 물고 달아났어요. 한 번 더 뽑으세요.</p>
+      <button id="retry" class="btn red" type="button">한 번 더 뽑기</button>
+    </div>
+
     <!-- 사주 설명, 또는 받은 연하장에서 보낸 사람이 뽑은 운세 -->
     <div id="lead" hidden><p id="lead-who"></p><h3 id="lead-title"></h3><p id="lead-note"></p></div>
 
@@ -102,6 +121,7 @@
   <button id="close-link" class="btn line" type="button">닫기</button>
 </dialog>
 
+<canvas id="dust" aria-hidden="true" hidden></canvas>
 <div id="wipe" aria-hidden="true"></div>
 <div id="felt" aria-hidden="true"></div>
 
@@ -119,6 +139,7 @@
 
 <script src="fortunes.js"></script>
 <script src="saju.js"></script>
+<script src="sound.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

@@ -27,6 +27,21 @@ header p { margin-top: 8px; font-weight: 600; }
 #any { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 14px 26px; border: 0; border-radius: 28px; background: var(--ink); color: var(--wool); font-weight: 800; }
 #any:not(:focus-visible) { opacity: 0; pointer-events: none; }
 
+#sound { position: absolute; right: 16px; top: 16px; width: 48px; height: 48px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: var(--wool); }
+#sound .mute, #sound.off .wave { display: none; }
+#sound.off .mute { display: inline; }
+
+/* 황금 양 추격전 */
+.chasing header, .chasing #sound { visibility: hidden; }
+.chasing::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 90px 24px var(--red); animation: alarm .5s ease-in-out infinite alternate; }
+@keyframes alarm { from { opacity: .25; } to { opacity: 1; } }
+#chase { position: absolute; z-index: 1; left: clamp(26px, 5vw, 72px); top: clamp(36px, 5.7vh, 64px); width: min(338px, calc(100vw - 52px)); color: var(--wool); pointer-events: none; }
+#chase-title { font-size: clamp(33px, 9.5vw, 37px); line-height: 1.22; font-weight: 800; letter-spacing: -.035em; white-space: pre-line; }
+#chase-text { margin-top: 8px; font-weight: 600; }
+.time { height: 14px; margin-top: 14px; border-radius: 7px; background: rgb(248 245 238 / .3); overflow: hidden; }
+.time i { display: block; height: 100%; border-radius: 7px; background: #f5bd2b; transform-origin: 0 50%; }
+#dust { position: fixed; inset: 0; z-index: 40; width: 100%; height: 100%; pointer-events: none; }
+
 /* 양을 고르면 번지는 빨간 원 */
 #wipe { position: fixed; inset: 0; z-index: 1; background: var(--red); visibility: hidden; }
 
@@ -59,6 +74,16 @@ dd { margin: 0; }
 .red { color: #fff; } .red::before { background: var(--red); }
 .line::before { border: 2.5px solid var(--ink); }
 .btn:active { transform: scale(.98); }
+
+/* 쿠폰 안내와 늑대 */
+#coupon { position: relative; z-index: 0; margin-bottom: 26px; padding: 18px 22px 16px; text-align: center; }
+#coupon::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: 22px; background: #f5bd2b; filter: url(#fuzz); }
+#coupon b { display: block; font-size: 26px; line-height: 1.3; font-weight: 800; letter-spacing: -.03em; }
+#coupon p { margin-top: 4px; font-weight: 600; text-wrap: balance; }
+#coupon small { display: block; margin-top: 6px; font-size: 14px; }
+#wolf { text-align: center; }
+#wolf h3 { font-size: 26px; line-height: 1.3; font-weight: 800; letter-spacing: -.03em; }
+#wolf p { margin: 6px 0 20px; text-wrap: balance; }
 
 /* 받은 연하장 */
 #lead { margin-bottom: 18px; }
