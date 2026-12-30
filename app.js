@@ -19,7 +19,7 @@ const FLEECE = [
   { name: '층층 털', legs: [-26, -15, 14, 25], belly: 25, half: 42, tall: 67, big: 396, room: 286 },
   { name: '황금 털', legs: [-22, -10, 12, 24], belly: 22, half: 47, tall: 62, big: 438, room: 330 },
 ];
-const GOLD = 12, GOLD_CHANCE = .1; // 황금 양은 열 번에 한 번 들판에 나타난다 (주소 끝에 ?gold 를 붙이면 항상)
+const GOLD = 12, GOLD_CHANCE = 1 / 70; // 황금 양은 평균 70판에 한 번 들판에 나타난다
 const TOP = 184, BOTTOM = 562; // 결과 화면에서 털이 시작하고 끝나는 높이 (너비 390 기준)
 
 const loadImage = src => new Promise((ok, no) => {
@@ -65,7 +65,7 @@ function fillFlock() {
 }
 
 // 이번 판에 황금 양이 있는지 정한다
-function rollGold() { golden = new URLSearchParams(location.search).has('gold') || Math.random() < GOLD_CHANCE; placeGold(); }
+function rollGold() { golden = Math.random() < GOLD_CHANCE; placeGold(); }
 function placeGold() {
   for (const a of flock) if (a.type === GOLD) a.type = 0;
   if (!golden || !flock.length) return;
