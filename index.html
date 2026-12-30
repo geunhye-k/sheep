@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2027 양 뽑기 운세</title>
-<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 이미지로 저장하거나, 뽑은 양에 새해 인사를 적어 친구에게 연하장 링크로 보낼 수 있다. 가끔 나타나는 황금 양을 뽑으면 대박 운세가 나온다. 펠트 질감의 단순한 그림.">
+<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 이미지로 저장하거나, 뽑은 양에 새해 인사를 적어 친구에게 연하장 링크로 보낼 수 있다. 생일을 적으면 태어난 날의 간지로 보는 간단한 2027년 사주 운세가 나오고, 가끔 나타나는 황금 양을 뽑으면 대박 운세가 나온다. 펠트 질감의 단순한 그림.">
 <meta name="description" content="돌아다니는 양을 한 마리 골라 2027년 새해 운세를 뽑아 보세요.">
 <meta property="og:title" content="2027 양 뽑기 운세">
 <meta property="og:description" content="돌아다니는 양을 한 마리 골라 새해 운세를 뽑아 보세요.">
@@ -25,8 +25,11 @@
   <canvas id="meadow" aria-hidden="true"></canvas>
   <header>
     <h1>돌아다니는 양을<br>한 마리 골라 보세요</h1>
-    <p>이름을 적으면 이름과 함께 운세가 나와요</p>
-    <input id="name" type="text" maxlength="8" placeholder="이름을 적어 주세요" aria-label="이름" autocomplete="off" enterkeyhint="done">
+    <p id="hint" role="status">생일을 적으면 2027년 사주 운세가 나와요</p>
+    <div class="who">
+    <input id="name" type="text" maxlength="8" placeholder="이름" aria-label="이름" autocomplete="off" enterkeyhint="done">
+    <input id="birth" type="text" inputmode="numeric" maxlength="10" placeholder="양력 생일 8자리" aria-label="양력 생년월일 8자리, 예: 19950312" autocomplete="off" enterkeyhint="done">
+    </div>
   </header>
   <button id="any" type="button">아무 양이나 뽑기</button>
 </main>
@@ -42,8 +45,8 @@
     </div>
   </div>
   <div class="sheet"><div class="detail">
-    <!-- 받은 연하장에서만: 보낸 사람이 뽑은 운세 -->
-    <div id="lead" hidden><p id="lead-who"></p><h3 id="lead-title"></h3></div>
+    <!-- 사주 설명, 또는 받은 연하장에서 보낸 사람이 뽑은 운세 -->
+    <div id="lead" hidden><p id="lead-who"></p><h3 id="lead-title"></h3><p id="lead-note"></p></div>
 
     <div id="fortune">
     <dl>
@@ -115,6 +118,7 @@
 </svg>
 
 <script src="fortunes.js"></script>
+<script src="saju.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

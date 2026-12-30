@@ -159,9 +159,9 @@ function polite(title) {
 // 털 위에 올릴 운세: 너비를 넘으면 두 줄로 나누고, 그래도 넘으면 글자를 줄인다
 const pen = document.createElement('canvas').getContext('2d');
 const measure = (s, size, weight, gap = 0) => { pen.font = `${weight} ${size}px Pretendard, sans-serif`; return pen.measureText(s).width + s.length * size * gap; };
-function layout(type, title, name) {
+function layout(type, title, name, saju = false) {
   const room = FLEECE[type].room, tight = type === 11; // 층층 털은 가운데 층이 좁다
-  const who = `${name ? name + '님' : '나'}의 ${type === GOLD ? '대박 운세' : '운세 한 줄'}`, text = polite(title);
+  const who = `${name ? name + '님' : '나'}의 ${type === GOLD ? '대박 운세' : saju ? '사주 운세' : '운세 한 줄'}`, text = polite(title);
   let small = tight ? 15 : 19, large = tight ? 25 : 30, lines = [text];
   const wide = s => measure(s, large, 800, -.04);
   if (wide(text) > room) {
@@ -182,13 +182,21 @@ function showWool(type, t) {
   $('title').style.cssText = `--cy: ${t.center}; --small: ${t.small}; --large: ${t.large}`;
   $('result').classList.toggle('gold', type === GOLD);
 }
+function showSaju(f) {
+  $('lead-who').textContent = '재미로 보는 2027년 사주';
+  $('lead-title').textContent = `${f.like}, ${f.name}`;
+  $('lead-note').textContent = f.note;
+}
+const HINT = $('hint').textContent;
+function hint(s = HINT) { $('hint').textContent = s; }
 function showFortune(f) {
   for (const k of ['work', 'money', 'love', 'health', 'color', 'item']) $(k).textContent = f[k];
   $('swatch').style.background = f.colorCode;
 }
 // 아래쪽에 무엇을 보여 줄지: fortune(내 운세), write(연하장 쓰기), card(받은 연하장)
 function setMode(mode) {
-  $('lead').hidden = $('mine').hidden = mode !== 'card';
+  $('mine').hidden = mode !== 'card';
+  $('lead').hidden = !(mode === 'card' || mode === 'fortune' && current?.f.saju);
   $('fortune').hidden = mode === 'write'; $('write').hidden = mode !== 'write'; $('actions').hidden = mode !== 'fortune';
   $('status').textContent = '';
 }
@@ -246,16 +254,21 @@ function reveal(a, fleece) {
 
 async function pick(a) {
   if (chosen) return;
-  $('name').blur();
+  const birth = $('birth').value.trim(), day = parseBirth(birth);
+  if (birth && !day) { hint('생일을 19950312처럼 적어 주세요'); $('birth').focus(); return; }
+  $('name').blur(); $('birth').blur();
   chosen = a; cancelAnimationFrame(raf);
   flock.forEach(o => { if (o !== a) o.dir = a.x < o.x ? -1 : 1; }); // 다른 양들이 쳐다본다
   draw();
 
   const list = fortunesOf(a.type), name = $('name').value.trim();
-  let f; do f = list[Math.floor(Math.random() * list.length)]; while (f === lastFortune && list.length > 1);
+  // 생일을 적었으면 사주로, 아니면 무작위로. 황금 양은 언제나 대박 운세
+  let f = day && a.type !== GOLD ? sajuFortune(dayPillar(day), a.type) : null;
+  if (!f) do f = list[Math.floor(Math.random() * list.length)]; while (f === lastFortune && list.length > 1);
   lastFortune = f;
   const [img] = await Promise.all([load(sheepSrc(a.type)), load('assets/2027.webp'), document.fonts.load('800 30px Pretendard', f.title)].map(p => p.catch(() => null)));
-  current = { f, type: a.type, name, text: layout(a.type, f.title, name) };
+  current = { f, type: a.type, name, text: layout(a.type, f.title, name, !!f.saju) };
+  if (f.saju) showSaju(f);
   showWool(a.type, current.text); showFortune(f); setMode('fortune');
   await open(a, a.type, img);
   cardReady = makeImage(current); cardReady.catch(() => {});
@@ -315,7 +328,7 @@ const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.r
 function readCard() {
   if (!location.hash.startsWith('#card=')) return null;
   try {
-    const [to, msg, by, formal, type, n] = decode(location.hash.slice(6)), f = FLEECE[type] && fortunesOf(type)[n];
+    const [to, msg, by, formal, type, n] = decode(location.hash.slice(6)), f = FLEECE[type] && (Array.isArray(n) ? type !== GOLD && sajuFortune(n, type) : fortunesOf(type)[n]);
     if (!f || ![to, msg, by].every(s => typeof s === 'string') || !tidy(msg)) return null;
     return { to: cut(to.trim(), 8), msg: tidy(msg), by: cut(by.trim(), 8), formal: !!formal, type, f };
   } catch { return null; }
@@ -354,7 +367,7 @@ $('write').addEventListener('submit', async e => {
   const g = greeting();
   // 다른 페이지 안에 끼워져 있을 때는 실제 사이트 주소를 쓴다
   const home = self !== top ? document.querySelector('meta[property="og:url"]').content : location.origin + location.pathname;
-  const url = home + '#card=' + encode([g.to, g.msg, g.by, +g.formal, current.type, fortunesOf(current.type).indexOf(current.f)]);
+  const url = home + '#card=' + encode([g.to, g.msg, g.by, +g.formal, current.type, current.f.saju ?? fortunesOf(current.type).indexOf(current.f)]);
   if (matchMedia('(pointer: coarse)').matches && navigator.share) {
     try { await navigator.share({ title: '2027년 새해 연하장', url }); return; } catch (err) { if (err.name === 'AbortError') return; }
   }
@@ -375,8 +388,8 @@ async function openCard(card) {
   const { f, type } = card;
   const [img] = await Promise.all([load(sheepSrc(type)), load('assets/2027.webp'), document.fonts.load('800 30px Pretendard', card.msg), document.fonts.load('600 19px Pretendard', card.to)].map(p => p.catch(() => null)));
   resize();
-  $('lead-who').textContent = `${card.by ? card.by + '님이' : '친구가'} 뽑은 ${type === GOLD ? '대박 운세' : '운세'}`;
-  $('lead-title').textContent = polite(f.title);
+  $('lead-who').textContent = `${card.by ? card.by + '님이' : '친구가'} 뽑은 ${type === GOLD ? '대박 운세' : f.saju ? '사주 운세' : '운세'}`;
+  $('lead-title').textContent = polite(f.title); $('lead-note').textContent = '';
   showWool(type, layoutCard(type, card)); showFortune(f); setMode('card');
   await open({ x: W / 2, y: H * .6 }, type, img);
 }
@@ -461,9 +474,12 @@ const received = readCard();
 if (received) openCard(received);
 document.fonts.ready.then(resize);
 // 이름을 적는 동안 키보드가 올라와도 양들이 밀려나지 않게 한다
-addEventListener('resize', () => { if (!$('field').hidden && !chosen && document.activeElement !== $('name')) resize(); });
-$('name').addEventListener('blur', () => setTimeout(() => { if (!$('field').hidden && !chosen) resize(); }, 300));
-$('name').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) $('name').blur(); });
+addEventListener('resize', () => { if (!$('field').hidden && !chosen && !document.activeElement.closest('.who')) resize(); });
+for (const el of [$('name'), $('birth')]) {
+  el.addEventListener('blur', () => setTimeout(() => { if (!$('field').hidden && !chosen && !document.activeElement.closest('.who')) resize(); }, 300));
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) el.blur(); });
+}
+$('birth').addEventListener('input', () => hint());
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 // 양 그림을 미리 받아 두면 뽑을 때 기다리지 않는다
 addEventListener('load', () => { load('assets/2027.webp').catch(() => {}); FLEECE.forEach((_, t) => load(sheepSrc(t)).catch(() => {})); });
