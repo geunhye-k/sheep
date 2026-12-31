@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>2027 양 뽑기 운세</title>
-<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 일, 돈, 사랑, 건강 운세와 행운의 색, 물건을 보고 이미지로 저장하거나, 뽑은 양에 새해 인사를 적어 친구에게 연하장 링크로 보낼 수 있다. 생일을 적으면 태어난 날의 간지로 보는 간단한 2027년 사주 운세가 나오고, 가끔 나타나는 황금 양은 도망가고, 잡으면 금가루가 쏟아지며 대박 운세와 커피 쿠폰 안내가 나온다. 양털을 뒤집어쓴 늑대가 섞여 있기도 하다. 펠트 질감의 단순한 그림.">
+<meta name="claude:search" content="2027년 붉은 양의 해 신년 운세 뽑기 페이지. 초록 들판을 돌아다니는 양을 한 마리 누르면 폴짝 뛰어 한 바퀴 돌고 화면 가득 커지면서, 털 위에 입력한 이름과 새해 운세 한 줄이 나타난다. 운세는 이름과 생일로 보는 간단한 2027년 사주 풀이다. 뽑은 양을 양 미용실에서 꾸미고 새해 인사를 숨겨 친구에게 연하장 링크로 보내면, 친구는 복슬복슬한 털을 문질러 깎아 인사말을 읽는다. 가끔 나타나는 황금 양은 도망가고, 잡으면 금가루가 쏟아지며 커피 쿠폰 안내가 나온다. 양털을 뒤집어쓴 늑대가 섞여 있기도 하다. 펠트 질감의 단순한 그림.">
 <meta name="description" content="돌아다니는 양을 한 마리 골라 2027년 새해 운세를 뽑아 보세요.">
 <meta property="og:title" content="2027 양 뽑기 운세">
 <meta property="og:description" content="돌아다니는 양을 한 마리 골라 새해 운세를 뽑아 보세요.">
@@ -25,7 +25,7 @@
   <canvas id="meadow" aria-hidden="true"></canvas>
   <header>
     <h1>돌아다니는 양을<br>한 마리 골라 보세요</h1>
-    <p id="hint" role="status">생일을 적으면 2027년 사주 운세가 나와요</p>
+    <p id="hint" role="status">이름과 생일을 적고 양을 고르세요</p>
     <div class="who">
     <input id="name" type="text" maxlength="8" placeholder="이름" aria-label="이름" autocomplete="off" enterkeyhint="done">
     <input id="birth" type="text" inputmode="numeric" maxlength="10" placeholder="양력 생일 8자리" aria-label="양력 생년월일 8자리, 예: 19950312" autocomplete="off" enterkeyhint="done">
@@ -49,8 +49,9 @@
     <div class="hero">
       <img class="year" src="assets/2027.webp" alt="2027">
       <div class="puffs" aria-hidden="true"></div>
-      <img class="sheep" alt="">
+      <div class="sheep"><img id="wool" alt=""><div id="worn"></div></div>
       <h2 id="title" tabindex="-1"><span id="who"></span> <span id="line"></span> <span id="from"></span></h2>
+      <canvas id="fluff" class="over" aria-hidden="true" hidden></canvas>
     </div>
   </div>
   <div class="sheet"><div class="detail">
@@ -64,17 +65,30 @@
       <button id="retry" class="btn red" type="button">한 번 더 뽑기</button>
     </div>
 
+    <!-- 받은 연하장: 털 깎기 -->
+    <div id="shear" hidden>
+      <h3 id="shear-title" role="status"></h3>
+      <p id="shear-text"></p>
+      <div class="time" aria-hidden="true"><i id="shorn"></i></div>
+      <button id="shave" class="btn line" type="button">한 번에 깎기</button>
+    </div>
+    <button id="mine" class="btn red" type="button" hidden>나도 양 뽑기</button>
+    <button id="peek" class="btn line" type="button" hidden></button>
+
     <!-- 사주 설명, 또는 받은 연하장에서 보낸 사람이 뽑은 운세 -->
-    <div id="lead" hidden><p id="lead-who"></p><h3 id="lead-title"></h3><p id="lead-note"></p></div>
+    <div id="lead" hidden><p id="lead-who"></p><h3 id="lead-title"></h3></div>
 
     <div id="fortune">
     <dl>
-      <dt>일</dt><dd id="work"></dd>
-      <dt>돈</dt><dd id="money"></dd>
-      <dt>사랑</dt><dd id="love"></dd>
-      <dt>건강</dt><dd id="health"></dd>
+      <div><dt>올해의 흐름</dt><dd id="flow"></dd></div>
+      <div><dt>일</dt><dd id="work"></dd></div>
+      <div><dt>돈</dt><dd id="money"></dd></div>
+      <div><dt>사랑</dt><dd id="love"></dd></div>
+      <div><dt>건강</dt><dd id="health"></dd></div>
     </dl>
     <div class="lucky">
+      <div><span>잘 풀리는 달</span><b id="good"></b></div>
+      <div><span>한 박자 쉬어 갈 달</span><b id="rest"></b></div>
       <div><span>행운의 색</span><b><i id="swatch"></i><span id="color"></span></b></div>
       <div><span>행운의 물건</span><b id="item"></b></div>
     </div>
@@ -86,9 +100,22 @@
       <button id="again" class="btn line" type="button">다시 뽑기</button>
     </div>
 
+    <!-- 양 미용실 -->
+    <div id="salon" tabindex="-1" role="group" aria-label="양 미용실" hidden>
+      <div class="tabs">
+        <button type="button" data-tab="cuts" aria-pressed="true">털 모양</button>
+        <button type="button" data-tab="dyes" aria-pressed="false">염색</button>
+        <button type="button" data-tab="props" aria-pressed="false">소품</button>
+      </div>
+      <div id="cuts" class="menu four"></div>
+      <div id="dyes" class="menu" hidden></div>
+      <div id="props" class="menu" hidden></div>
+      <button id="to-write" class="btn red" type="button">인사말 쓰기</button>
+      <button id="leave" class="btn line" type="button">운세로 돌아가기</button>
+    </div>
+
     <!-- 연하장 쓰기 -->
     <form id="write" tabindex="-1" aria-label="연하장 쓰기" hidden>
-      <div id="sender"><label for="by">보내는 사람</label><input id="by" class="box" type="text" maxlength="8" autocomplete="off"></div>
       <label for="to">받는 사람</label>
       <input id="to" class="box" type="text" maxlength="8" autocomplete="off" enterkeyhint="next">
       <div class="tone" role="radiogroup" aria-label="말투">
@@ -97,12 +124,12 @@
       </div>
       <label for="msg">새해 인사 한마디</label>
       <div class="msg"><textarea id="msg" class="box" rows="2" maxlength="40"></textarea><small id="count"></small></div>
+      <p class="note">인사말은 털 속에 숨겨져요. 친구가 털을 깎으면 나와요.</p>
       <button class="btn red" type="submit">연하장 링크 보내기</button>
       <button id="save-card" class="btn line" type="button">연하장 이미지로 저장하기</button>
-      <button id="back" class="btn line" type="button">운세로 돌아가기</button>
+      <button id="back" class="btn line" type="button">미용실로 돌아가기</button>
     </form>
 
-    <button id="mine" class="btn red" type="button" hidden>나도 양 뽑기</button>
     <p id="status" role="status"></p>
   </div></div>
 </section>

@@ -20,8 +20,8 @@ const FLEECE = [
   { name: '황금 털', legs: [-22, -10, 12, 24], belly: 22, half: 47, tall: 62, big: 438, room: 330 },
   { name: '늑대', legs: [-22, -10, 12, 24], belly: 22, half: 47, tall: 62, big: 330, room: 250 },
 ];
-const WOLF = 13, WOLF_CHANCE = 1 / 12; // 고른 양이 늑대일 확률. 두 번 잇달아 나오지는 않는다
-const GOLD = 12, GOLD_CHANCE = 1 / 70; // 황금 양은 평균 70판에 한 번 들판에 나타난다
+const WOLF = 13, WOLF_CHANCE = 1 / 3; // 고른 양이 늑대일 확률. 두 번 잇달아 나오지는 않는다
+const GOLD = 12, GOLD_CHANCE = 1 / 15; // 이름과 생일로 정해진다(saju.js 의 luck). 값을 올려도 이미 당첨된 사람은 그대로 당첨
 const TOP = 184, BOTTOM = 562; // 결과 화면에서 털이 시작하고 끝나는 높이 (너비 390 기준)
 
 const loadImage = src => new Promise((ok, no) => {
@@ -35,7 +35,7 @@ const fortunesOf = type => type === GOLD ? GOLD_FORTUNES : FORTUNES;
 /* ───────── 들판 ───────── */
 const canvas = $('meadow'), ctx = canvas.getContext('2d');
 const CELL_W = 86, CELL_H = 92, BAKED = .66; // flock.webp 한 칸 크기와 그려진 배율
-let W, H, S, top0, titleRight, flock = [], golden = false, chase = null, atlas, goldAtlas, raf = 0, last = 0, chosen = null, lifted = false; // lifted: 고른 양이 들판에서 들어 올려졌는지
+let W, H, S, top0, titleRight, flock = [], chase = null, atlas, goldAtlas, raf = 0, last = 0, chosen = null, lifted = false; // lifted: 고른 양이 들판에서 들어 올려졌는지
 const rand = (a, b) => a + Math.random() * (b - a);
 
 function resize() {
@@ -66,14 +66,11 @@ function fillFlock() {
   placeGold();
 }
 
-// 이번 판에 황금 양이 있는지 정한다
-function rollGold() { golden = Math.random() < GOLD_CHANCE; placeGold(); }
+// 추격전 도중에 화면 크기가 바뀌어 양들이 새로 놓이면 황금 양을 다시 세운다
 function placeGold() {
-  for (const a of flock) if (a.type === GOLD) a.type = 0;
-  if (!golden || !flock.length) return;
-  const seen = flock.filter(a => a.x > 60 && a.x < W - 60 && a.y > top0 + 30 * S && a.y < H - 60 * S);
-  const a = seen[Math.floor(Math.random() * seen.length)];
-  if (a) { a.type = GOLD; if (chase) { chase.a = a; flee(); } }
+  if (!chase) return;
+  const a = flock.find(a => a.x > 60 && a.x < W - 60 && a.y > top0) ?? flock[0];
+  chase.a = a; chase.was = a.type; a.type = GOLD; flee();
 }
 
 function move(dt) {
@@ -123,16 +120,17 @@ function draw() {
   }
 }
 function drawSheep(a, zoom = 1) {
-  const f = FLEECE[a.type], walk = a.moving && !chosen;
-  ctx.save();
-  ctx.translate(a.x, a.y); ctx.scale(a.dir * S * zoom, S * zoom);
-  ctx.strokeStyle = INK; ctx.lineWidth = 4.8; ctx.lineCap = 'round'; ctx.beginPath();
-  f.legs.forEach((x, i) => { ctx.moveTo(x, f.belly - 7); ctx.lineTo(x + (walk ? Math.sin(a.step + (i % 2) * Math.PI) * 6 : 0), f.belly + 17); });
-  ctx.stroke();
-  const k = 1 / BAKED, bob = walk ? -Math.abs(Math.sin(a.step)) * 2.5 : 0;
-  const gold = a.type === GOLD && goldAtlas, cell = a.type === GOLD ? 0 : a.type;
-  ctx.drawImage(gold || atlas, cell % 4 * CELL_W * 3, Math.floor(cell / 4) * CELL_H * 3, CELL_W * 3, CELL_H * 3, -41 * k, -56 * k + bob, CELL_W * k, CELL_H * k);
+  ctx.save(); ctx.translate(a.x, a.y); ctx.scale(a.dir * S * zoom, S * zoom);
+  paintSheep(ctx, FLEECE[a.type], a.type, a.step, a.moving && !chosen);
   ctx.restore();
+}
+function paintSheep(ctx, f, type, step, walk) {
+  ctx.strokeStyle = INK; ctx.lineWidth = 4.8; ctx.lineCap = 'round'; ctx.beginPath();
+  f.legs.forEach((x, i) => { ctx.moveTo(x, f.belly - 7); ctx.lineTo(x + (walk ? Math.sin(step + (i % 2) * Math.PI) * 6 : 0), f.belly + 17); });
+  ctx.stroke();
+  const k = 1 / BAKED, bob = walk ? -Math.abs(Math.sin(step)) * 2.5 : 0;
+  const gold = type === GOLD && goldAtlas, cell = type === GOLD ? 0 : type;
+  ctx.drawImage(gold || atlas, cell % 4 * CELL_W * 3, Math.floor(cell / 4) * CELL_H * 3, CELL_W * 3, CELL_H * 3, -41 * k, -56 * k + bob, CELL_W * k, CELL_H * k);
 }
 
 function tick(now) {
@@ -159,19 +157,28 @@ canvas.addEventListener('pointermove', e => { canvas.style.cursor = sheepAt(e.cl
 $('any').addEventListener('click', () => {
   if (chase) return caught();
   const seen = flock.filter(a => a.x > 0 && a.x < W && a.y < H);
-  pick(seen[Math.floor(Math.random() * seen.length)]);
+  if (!checkWho()) return;
+  const a = seen[Math.floor(Math.random() * seen.length)];
+  if (lucky()) a.type = GOLD;
+  pick(a);
 });
 
-function checkBirth() {
-  const birth = $('birth').value.trim();
-  if (!birth || parseBirth(birth)) return true;
-  hint('생일을 19950312처럼 적어 주세요'); $('birth').focus(); return false;
+// 이름과 생일을 모두 적어야 뽑을 수 있다
+function checkWho() {
+  const noName = !$('name').value.trim(), birth = $('birth').value.trim(), noBirth = !parseBirth(birth);
+  $('name').classList.toggle('bad', noName); $('birth').classList.toggle('bad', noBirth);
+  if (!noName && !noBirth) return true;
+  hint(!noName && birth ? '생일을 19950312처럼 적어 주세요' : '이름과 생일을 모두 적어 주세요');
+  $(noName ? 'name' : 'birth').focus(); return false;
 }
-// 양을 누르면 메에. 황금 양은 바로 잡히지 않고 도망간다
+const lucky = () => luck($('name').value, $('birth').value) < GOLD_CHANCE;
+// 양을 누르면 메에. 당첨된 사람이 누른 양은 황금 양으로 변해 도망간다
 function touch(a) {
-  if (chosen || chase || performance.now() - chaseEnd < 500 || !checkBirth()) return;
+  if (chosen || chase || performance.now() - chaseEnd < 500 || !checkWho()) return;
   Sound.play('baa', 0, 1.25 - FLEECE[a.type].tall / 260 + rand(-.08, .08));
-  if (a.type === GOLD && !calm) startChase(a); else pick(a);
+  if (!lucky()) return pick(a);
+  const was = a.type; a.type = GOLD;
+  if (calm) pick(a); else startChase(a, was);
 }
 const showSound = () => { $('sound').classList.toggle('off', !Sound.on); $('sound').setAttribute('aria-pressed', Sound.on); };
 $('sound').addEventListener('click', () => { Sound.on = !Sound.on; showSound(); Sound.play('baa'); });
@@ -179,10 +186,10 @@ showSound();
 
 /* ───────── 황금 양 추격전 ───────── */
 const CHASE_TIME = 15, CATCHES = 3; // 15초 안에 세 번 누르면 잡힌다
-let chaseEnd = -1e9;
-function startChase(a) {
+let chaseEnd = -1e9, misses = 0; // 놓칠 때마다 조금씩 느려진다
+function startChase(a, was) {
   $('name').blur(); $('birth').blur();
-  chase = { a, hits: 0, left: CHASE_TIME, rest: 0 };
+  chase = { a, was, hits: 0, left: CHASE_TIME, rest: 0 };
   $('field').classList.add('chasing'); $('chase').hidden = false;
   say3('황금 양이다!\n도망가기 전에 잡으세요', `${CATCHES}번 누르면 잡을 수 있어요`);
   $('time').style.transform = ''; Sound.play('dash', .25); flee();
@@ -204,18 +211,18 @@ function runChase(dt) {
     if (Math.ceil(c.left) !== before && c.left > 0) Sound.play('tick');
     if (c.left <= 0) { // 시간이 다 되면 화면 밖으로
       c.gone = true; c.rest = 0; c.x = a.x < W / 2 ? -90 : W + 90; c.y = a.y;
-      say3('놓쳤어요!', '황금 양은 다음에 또 나타나요'); Sound.play('lose');
+      say3('놓쳤어요!', '아무 양이나 누르면 또 나타나요'); Sound.play('lose');
     }
   }
   c.rest -= dt; a.moving = c.rest <= 0;
   if (!a.moving) return;
-  const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy), v = (250 + 55 * c.hits) * Math.min(1.7, Math.max(1, W / 620)) * (c.gone ? 1.6 : 1) * dt;
+  const dx = c.x - a.x, dy = c.y - a.y, d = Math.hypot(dx, dy), v = (250 + 55 * c.hits) * Math.max(.5, .8 ** misses) * Math.min(1.7, Math.max(1, W / 620)) * (c.gone ? 1.6 : 1) * dt;
   if (Math.abs(dx) > 4) a.dir = Math.sign(dx);
   a.step += dt * 20;
   if (d > v) { a.x += dx / d * v; a.y += dy / d * v; return; }
   a.x = c.x; a.y = c.y;
   if (!c.gone) { c.rest = rand(.25, .5); flee(); return; } // 잠깐 숨을 고르는 틈이 기회
-  if (!c.wait) { c.wait = true; setTimeout(() => { if (chase === c) { golden = false; stopChase(); a.type = 0; a.x = a.homeX; a.y = a.homeY; } }, 1200); }
+  if (!c.wait) { c.wait = true; setTimeout(() => { if (chase === c) { misses++; stopChase(); a.type = c.was; a.x = a.homeX; a.y = a.homeY; } }, 1200); }
 }
 function stopChase() {
   chase = null; chaseEnd = performance.now();
@@ -257,7 +264,7 @@ function pourGold(wait) {
 const stopGold = () => { dustRun++; $('dust').hidden = true; };
 
 /* ───────── 뽑기 ───────── */
-let lastFortune = null, lastWolf = false, current = null, cardReady = null; // current: 지금 뽑은 운세
+let lastWolf = false, current = null, cardReady = null; // current: 지금 뽑은 운세
 
 // '해' → '해예요!', 받침이 있는 말로 끝나면 '이에요!'
 function polite(title) {
@@ -268,9 +275,9 @@ function polite(title) {
 // 털 위에 올릴 운세: 너비를 넘으면 두 줄로 나누고, 그래도 넘으면 글자를 줄인다
 const pen = document.createElement('canvas').getContext('2d');
 const measure = (s, size, weight, gap = 0) => { pen.font = `${weight} ${size}px Pretendard, sans-serif`; return pen.measureText(s).width + s.length * size * gap; };
-function layout(type, title, name, saju = false) {
+function layout(type, title, name) {
   const room = FLEECE[type].room, tight = type === 11; // 층층 털은 가운데 층이 좁다
-  const who = `${name ? name + '님' : '나'}의 ${type === GOLD ? '대박 운세' : saju ? '사주 운세' : '운세 한 줄'}`, text = polite(title);
+  const who = `${name}님의 사주 운세`, text = polite(title);
   let small = tight ? 15 : 19, large = tight ? 25 : 30, lines = [text];
   const wide = s => measure(s, large, 800, -.04);
   if (wide(text) > room) {
@@ -286,34 +293,85 @@ function layout(type, title, name, saju = false) {
 }
 
 // 글과 양을 결과 화면에 올린다
-function showWool(type, t) {
+function showWool(t, gold = false) {
   $('who').textContent = t.who; $('line').textContent = t.lines.join('\n'); $('from').textContent = t.from;
   $('title').style.cssText = `--cy: ${t.center}; --small: ${t.small}; --large: ${t.large}`;
-  $('result').classList.toggle('gold', type === GOLD);
+  $('result').classList.toggle('gold', gold);
 }
 function showSaju(f) {
   $('lead-who').textContent = '재미로 보는 2027년 사주';
   $('lead-title').textContent = `${f.like}, ${f.name}`;
-  $('lead-note').textContent = f.note;
 }
 const HINT = $('hint').textContent;
 function hint(s = HINT) { $('hint').textContent = s; }
 function showFortune(f) {
-  for (const k of ['work', 'money', 'love', 'health', 'color', 'item']) $(k).textContent = f[k];
+  // 예전 링크의 짧은 운세에는 흐름과 달이 없다
+  for (const k of ['flow', 'work', 'money', 'love', 'health', 'good', 'rest', 'color', 'item']) { $(k).textContent = f[k] ?? ''; $(k).parentElement.hidden = !f[k] && k !== 'color'; }
   $('swatch').style.background = f.colorCode;
 }
-// 아래쪽에 무엇을 보여 줄지: fortune(내 운세), write(연하장 쓰기), card(받은 연하장)
+// 아래쪽에 무엇을 보여 줄지: fortune(내 운세), wolf, salon(양 미용실), write(인사말 쓰기),
+// card(받은 연하장), shorn(다 깎은 연하장), peek(보낸 사람의 운세까지)
 function setMode(mode) {
-  $('mine').hidden = mode !== 'card'; $('wolf').hidden = mode !== 'wolf';
-  $('coupon').hidden = !(mode === 'fortune' && current?.type === GOLD);
-  $('lead').hidden = !(mode === 'card' || mode === 'fortune' && current?.f.saju);
-  $('fortune').hidden = mode === 'write' || mode === 'wolf'; $('write').hidden = mode !== 'write'; $('actions').hidden = mode !== 'fortune';
+  const on = (id, ...modes) => { $(id).hidden = !modes.includes(mode); };
+  on('wolf', 'wolf'); on('salon', 'salon'); on('write', 'write'); on('actions', 'fortune');
+  on('shear', 'card', 'shorn', 'peek'); on('mine', 'shorn', 'peek'); on('peek', 'shorn');
+  on('lead', 'fortune', 'peek'); on('fortune', 'fortune', 'peek');
+  $('coupon').hidden = !(mode === 'fortune' && current?.type === GOLD && Date.now() < Date.parse(COUPON.until));
+  $('title').hidden = mode === 'salon';
+  $('result').classList.toggle('compact', mode === 'salon' || mode === 'write');
   $('status').textContent = '';
 }
+
+/* ───────── 양 꾸미기: 털 모양(cut), 염색(dye), 소품(props) ───────── */
+const CUTS = ['구름 펌', '동글 컷', '네모 컷', '롱 컷', '삐죽 컷', '뽀글 펌', '치렁 펌', '통통 컷', '꽃잎 펌', '계단 컷', '솜 펌', '층층 컷'];
+const DYES = [['크림', [248, 245, 238]], ['딸기 우유', [246, 198, 207]], ['버터', [245, 220, 140]], ['쑥', [191, 224, 180]], ['하늘', [185, 217, 238]], ['라벤더', [214, 198, 234]], ['황금', [245, 189, 43]]];
+const GOLD_DYE = 6;
+// 소품 그림과 자리(너비 390 기준, 얼굴이 x 278 에 있을 때). 고른 소품은 비트로 담는다
+const PROPS = [
+  { id: 'gat', name: '갓', at: [170.9, 97.5, 214.1, 196.1] }, { id: 'job', name: '조바위', at: [224, 137.2, 108.3, 82.3] },
+  { id: 'sun', name: '선글라스', at: [222.5, 190.3, 110.5, 54.9] }, { id: 'scf', name: '목도리', at: [226.9, 265.1, 121, 63.2] },
+  { id: 'pin', name: '꽃핀', at: [190.4, 144.4, 69.7, 68.6] }, { id: 'bag', name: '복주머니', at: [43.1, 434.8, 76.6, 87.4] },
+];
+const FACE_AT = [189.3, 163.9, 176.9, 132.5], SCARF = 8;
+const propSrc = p => `assets/prop-${p.id}.webp`;
+const faceX = cut => ({ 3: 195, 9: 205, 11: 205 })[cut] ?? 278;
+// 얼굴 소품은 얼굴을, 복주머니는 털 너비를 따라간다
+const shiftOf = (p, cut) => p.id === 'bag' ? 195 - FLEECE[cut].big * .28 - 80 : faceX(cut) - 278;
+const wornBy = props => PROPS.filter((_, i) => props >> i & 1);
+
+// 털의 밝은 부분만 물들인다
+function tint(img, rgb, w = img.width, h = img.height) {
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  c.width = w; c.height = h; g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), p = d.data, k = rgb.map((v, i) => v / DYES[0][1][i] - 1);
+  for (let i = 0; i < p.length; i += 4) {
+    if (!p[i + 3]) continue;
+    const m = Math.min(1, Math.max(0, ((p[i] + p[i + 1] + p[i + 2]) / 765 - .35) / .3));
+    for (let j = 0; j < 3; j++) p[i + j] *= 1 + k[j] * m;
+  }
+  g.putImageData(d, 0, 0); return c;
+}
+const dyed = {};
+const woolImage = ({ cut, dye }) => dye ? dyed[cut + '-' + dye] ??= load(sheepSrc(cut))
+  .then(img => new Promise((ok, no) => tint(img, DYES[dye][1]).toBlob(b => b ? ok(b) : no(new Error('염색 실패')))))
+  .then(b => loadImage(URL.createObjectURL(b))).catch(e => { delete dyed[cut + '-' + dye]; throw e; }) : load(sheepSrc(cut));
+
+function wear({ cut, props }) {
+  $('worn').replaceChildren(...wornBy(props).map(p => {
+    const i = new Image(), [x, y, w, h] = p.at;
+    i.alt = ''; i.src = propSrc(p);
+    i.style.cssText = `left: ${(x + 40 + shiftOf(p, cut)) / 4.7}%; top: ${y / 5.96}%; width: ${w / 4.7}%; height: ${h / 5.96}%`;
+    return i;
+  }));
+}
+async function drawProps(g, { cut, props }) {
+  for (const p of wornBy(props)) { const i = await load(propSrc(p)), [x, y, w, h] = p.at; g.drawImage(i, x + shiftOf(p, cut), y, w, h); }
+}
+
 // 결과 화면을 열고 양이 한 바퀴 도는 모션을 보여 준다
 // swap: 도는 사이에 바꿔치기할 그림 (늑대)
 async function open(a, type, img, swap) {
-  const result = $('result'), sheep = document.querySelector('.sheep');
+  const result = $('result'), sheep = $('wool');
   if (img) { sheep.src = img.src; await sheep.decode().catch(() => {}); }
   result.classList.add('flying'); result.hidden = false;
   lifted = true; draw(); scrollTo(0, 0);
@@ -366,29 +424,23 @@ function reveal(a, fleece) {
 }
 
 async function pick(a) {
-  if (chosen) return;
-  if (!checkBirth()) return;
-  const day = parseBirth($('birth').value);
+  if (chosen || !checkWho()) return;
+  const name = $('name').value.trim(), f = sajuFortune(dayPillar(parseBirth($('birth').value)));
   $('name').blur(); $('birth').blur();
   chosen = a; cancelAnimationFrame(raf);
   flock.forEach(o => { if (o !== a) o.dir = a.x < o.x ? -1 : 1; }); // 다른 양들이 쳐다본다
-  draw();
+  draw(); wear({ cut: 0, props: 0 });
 
   lastWolf = a.type !== GOLD && !lastWolf && Math.random() < WOLF_CHANCE;
   if (lastWolf) return meetWolf(a);
 
-  const list = fortunesOf(a.type), name = $('name').value.trim();
-  // 생일을 적었으면 사주로, 아니면 무작위로. 황금 양은 언제나 대박 운세
-  let f = day && a.type !== GOLD ? sajuFortune(dayPillar(day), a.type) : null;
-  if (!f) do f = list[Math.floor(Math.random() * list.length)]; while (f === lastFortune && list.length > 1);
-  lastFortune = f;
+  const gold = a.type === GOLD;
   const [img] = await Promise.all([load(sheepSrc(a.type)), load('assets/2027.webp'), document.fonts.load('800 30px Pretendard', f.title)].map(p => p.catch(() => null)));
-  current = { f, type: a.type, name, text: layout(a.type, f.title, name, !!f.saju) };
-  if (f.saju) showSaju(f);
-  showWool(a.type, current.text); showFortune(f); setMode('fortune');
-  if (a.type === GOLD) {
+  current = { f, type: a.type, name, text: layout(a.type, f.title, name), style: { cut: gold ? 0 : a.type, dye: gold ? GOLD_DYE : 0, props: 0 } };
+  showSaju(f); showWool(current.text, gold); showFortune(f); setMode('fortune');
+  if (gold) {
     $('coupon-title').textContent = COUPON.title; $('coupon-text').textContent = COUPON.text;
-    $('coupon-time').textContent = '잡은 시각 ' + new Date().toLocaleString('ko-KR', { dateStyle: 'long', timeStyle: 'medium' });
+    $('coupon-time').textContent = `${name}님이 잡은 시각 ` + new Date().toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit' });
     if (!calm) pourGold(LANDING);
     Sound.play('win', calm ? 0 : LANDING / 1000);
   }
@@ -398,17 +450,17 @@ async function pick(a) {
 async function meetWolf(a) {
   const [img, wolf] = await Promise.all([load(sheepSrc(a.type)), load(sheepSrc(WOLF)), load('assets/2027.webp')].map(p => p.catch(() => null)));
   if (wolf) await wolf.decode().catch(() => {});
-  showWool(WOLF, { who: '양털을 뒤집어쓴', lines: ['늑대다!'], from: '', small: 19, large: 44, center: (TOP + BOTTOM) / 2 + 14 });
+  showWool({ who: '양털을 뒤집어쓴', lines: ['늑대다!'], from: '', small: 19, large: 44, center: (TOP + BOTTOM) / 2 + 14 });
   setMode('wolf');
   Sound.play('howl', calm ? 0 : LANDING / 1000 + .1);
   await open(a, a.type, img, wolf);
 }
 $('retry').addEventListener('click', () => backToField());
 function backToField() {
-  stopGold();
+  stopGold(); endShear();
   $('result').hidden = true; $('field').hidden = false; document.body.classList.remove('received');
   chosen = null; lifted = false; current = null; cardReady = null;
-  scrollTo(0, 0); resize(); rollGold(); startField();
+  scrollTo(0, 0); resize(); startField();
 }
 $('again').addEventListener('click', backToField);
 
@@ -431,7 +483,7 @@ function signed(name, formal) {
 }
 
 // 새해 인사를 털 안에 들어갈 때까지 줄을 나누고 글자를 줄인다
-function layoutCard(type, { to, msg, by, formal }) {
+function layoutCard({ cut: type, props }, { to, msg, by, formal }) {
   const tight = type === 11, room = FLEECE[type].room - (tight ? 20 : 30), tall = tight ? 90 : 146;
   const who = to ? to + (formal ? '께' : '에게') : '', from = signed(by, formal);
   let small = tight ? 13 : 19;
@@ -451,7 +503,7 @@ function layoutCard(type, { to, msg, by, formal }) {
   while (large > 9 && edge + lines.length * large * 1.26 > tall) lines = wrap(--large, room);
   // 줄 길이를 고르게 맞춘다
   for (let max = room - 6; max > 60; max -= 6) { const even = wrap(large, max); if (even.length > lines.length) break; lines = even; }
-  return { who, lines, from, small, large, center: tight ? 388 : (TOP + BOTTOM) / 2 + 4 };
+  return { who, lines, from, small, large, center: (tight ? 388 : (TOP + BOTTOM) / 2 + 4) + (props & SCARF ? 24 : 0) }; // 목도리를 두르면 글을 조금 내린다
 }
 
 // 받는 사람, 인사말, 보내는 사람은 서버에 저장하지 않고 주소의 # 뒤에만 담는다
@@ -460,16 +512,17 @@ const decode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.r
 function readCard() {
   if (!location.hash.startsWith('#card=')) return null;
   try {
-    const [to, msg, by, formal, type, n] = decode(location.hash.slice(6)), f = FLEECE[type] && type !== WOLF && (Array.isArray(n) ? type !== GOLD && sajuFortune(n, type) : fortunesOf(type)[n]);
-    if (!f || ![to, msg, by].every(s => typeof s === 'string') || !tidy(msg)) return null;
-    return { to: cut(to.trim(), 8), msg: tidy(msg), by: cut(by.trim(), 8), formal: !!formal, type, f };
+    const [to, msg, by, formal, type, n, dye = type === GOLD ? GOLD_DYE : 0, props = 0] = decode(location.hash.slice(6));
+    const f = FLEECE[type] && type !== WOLF && (Array.isArray(n) ? sajuFortune(n) : fortunesOf(type)[n]);
+    if (!f || !DYES[dye] || !(Number.isInteger(props) && props >= 0 && props < 64) || ![to, msg, by].every(s => typeof s === 'string') || !tidy(msg)) return null;
+    return { to: cut(to.trim(), 8), msg: tidy(msg), by: cut(by.trim(), 8), formal: !!formal, style: { cut: type === GOLD ? 0 : type, dye, props }, f };
   } catch { return null; }
 }
 
 const formal = () => document.querySelector('[name=tone]:checked').value === '1';
 const greeting = () => ({
   to: cut($('to').value.trim(), 8), msg: tidy($('msg').value) || $('msg').placeholder,
-  by: current.name || cut($('by').value.trim(), 8), formal: formal(),
+  by: current.name, formal: formal(),
 });
 function preview() {
   const to = cut($('to').value.trim(), 8) || '○○';
@@ -477,16 +530,63 @@ function preview() {
   $('msg').placeholder = formal() ? '새해 복 많이 받으세요!' : '새해 복 많이 받아!';
   $('count').textContent = `${Math.min(40, [...$('msg').value].length)}/40`;
   $('status').textContent = '';
-  showWool(current.type, layoutCard(current.type, { ...greeting(), to }));
+  showWool(layoutCard(current.style, { ...greeting(), to }));
 }
+const goTo = (mode, id) => { setMode(mode); scrollTo(0, 0); $(id).focus({ preventScroll: true }); };
+
+/* 양 미용실 */
+let styling = 0;
+async function restyle() {
+  const st = current.style, turn = ++styling;
+  for (const b of $('salon').querySelectorAll('.menu button')) {
+    const i = +b.dataset.i, kind = b.parentElement.id;
+    b.setAttribute('aria-pressed', kind === 'cuts' ? i === st.cut : kind === 'dyes' ? i === st.dye : !!(st.props >> i & 1));
+  }
+  const img = await woolImage(st).catch(() => null);
+  if (turn !== styling || !current) return;
+  if (img) $('wool').src = img.src;
+  wear(st);
+}
+function buildSalon() {
+  const item = (box, i, name, pic) => {
+    const b = document.createElement('button'), span = document.createElement('span');
+    b.type = 'button'; b.dataset.i = i; span.className = 'pic'; span.append(pic); b.append(span, name); $(box).append(b);
+  };
+  CUTS.forEach((name, i) => {
+    const c = document.createElement('canvas'), g = c.getContext('2d'), f = FLEECE[i];
+    c.width = 210; c.height = 174; g.fillStyle = '#64b23f'; g.fillRect(0, 0, 210, 174);
+    g.translate(105, i === 3 ? 114 : 90); g.scale(1.45, 1.45); if (i === 3) g.scale(.82, .82);
+    paintSheep(g, f, i, 0, false); item('cuts', i, name, c);
+  });
+  DYES.forEach(([name, rgb], i) => { const d = document.createElement('span'); d.className = 'dye'; d.style.background = `rgb(${rgb})`; item('dyes', i, name, d); });
+  PROPS.forEach((p, i) => { const m = new Image(); m.alt = ''; m.src = propSrc(p); item('props', i, p.name, m); });
+}
+$('salon').addEventListener('click', e => {
+  const b = e.target.closest('button'), st = current?.style; if (!b || !st) return;
+  if (b.dataset.tab) {
+    for (const t of $('salon').querySelectorAll('[data-tab]')) { t.setAttribute('aria-pressed', t === b); $(t.dataset.tab).hidden = t !== b; }
+    return;
+  }
+  if (!b.dataset.i) return;
+  const i = +b.dataset.i, kind = b.parentElement.id;
+  if (kind === 'cuts') st.cut = i; else if (kind === 'dyes') st.dye = i;
+  else { st.props ^= 1 << i; if (i < 2) st.props &= ~(1 << 1 - i); } // 갓과 조바위는 하나만
+  Sound.play('pop'); restyle();
+  if (!calm) document.querySelector('.sheep').animate?.([{ transform: 'none' }, { transform: 'scale(1.05, .93)' }, { transform: 'scale(.97, 1.04)' }, { transform: 'none' }], 320);
+});
 $('send').addEventListener('click', () => {
-  $('sender').hidden = !!current.name;
-  setMode('write'); preview(); scrollTo(0, 0);
-  $('write').focus({ preventScroll: true });
+  stopGold();
+  if (!$('cuts').children.length) buildSalon();
+  $('dyes').lastElementChild.hidden = current.type !== GOLD; // 황금색은 황금 양을 잡은 사람만
+  restyle(); goTo('salon', 'salon');
 });
-$('back').addEventListener('click', () => {
-  setMode('fortune'); showWool(current.type, current.text); scrollTo(0, 0); $('title').focus({ preventScroll: true });
+$('leave').addEventListener('click', async () => {
+  styling++; wear({ cut: 0, props: 0 });
+  $('wool').src = sheepSrc(current.type);
+  showWool(current.text, current.type === GOLD); goTo('fortune', 'title');
 });
+$('to-write').addEventListener('click', () => { goTo('write', 'write'); preview(); });
+$('back').addEventListener('click', () => goTo('salon', 'salon'));
 $('write').addEventListener('input', preview);
 
 const needName = () => {
@@ -499,7 +599,7 @@ $('write').addEventListener('submit', async e => {
   const g = greeting();
   // 다른 페이지 안에 끼워져 있을 때는 실제 사이트 주소를 쓴다
   const home = self !== top ? document.querySelector('meta[property="og:url"]').content : location.origin + location.pathname;
-  const url = home + '#card=' + encode([g.to, g.msg, g.by, +g.formal, current.type, current.f.saju ?? fortunesOf(current.type).indexOf(current.f)]);
+  const url = home + '#card=' + encode([g.to, g.msg, g.by, +g.formal, current.style.cut, current.f.saju, current.style.dye, current.style.props]);
   if (matchMedia('(pointer: coarse)').matches && navigator.share) {
     try { await navigator.share({ title: '2027년 새해 연하장', url }); return; } catch (err) { if (err.name === 'AbortError') return; }
   }
@@ -509,38 +609,130 @@ $('write').addEventListener('submit', async e => {
 $('close-link').addEventListener('click', () => $('linkbox').close());
 $('save-card').addEventListener('click', () => {
   if (needName()) return;
-  const { f, type } = current;
-  saveImage(() => makeImage({ f, type, text: layoutCard(type, greeting()), greeting: true }), '2027-sheep-card.jpg');
+  const style = { ...current.style };
+  saveImage(() => makeImage({ style, text: layoutCard(style, greeting()), greeting: true }), '2027-sheep-card.jpg');
 });
 
 // 받은 연하장 열기
 async function openCard(card) {
   document.body.classList.add('received');
   chosen = {}; // 연하장이 열리는 동안에는 양을 고를 수 없다
-  const { f, type } = card;
-  const [img] = await Promise.all([load(sheepSrc(type)), load('assets/2027.webp'), document.fonts.load('800 30px Pretendard', card.msg), document.fonts.load('600 19px Pretendard', card.to)].map(p => p.catch(() => null)));
+  const { f, style } = card, by = card.by ? card.by + '님' : '친구';
+  const [img, ...art] = await Promise.all([woolImage(style), ...['puff', 'face', 'clipper'].map(n => load(`assets/${n}.webp`)), ...wornBy(style.props).map(p => load(propSrc(p))),
+    load('assets/2027.webp'), document.fonts.load('800 30px Pretendard', card.msg), document.fonts.load('600 19px Pretendard', card.to)].map(p => p.catch(() => null)));
   resize();
-  $('lead-who').textContent = `${card.by ? card.by + '님이' : '친구가'} 뽑은 ${type === GOLD ? '대박 운세' : f.saju ? '사주 운세' : '운세'}`;
-  $('lead-title').textContent = polite(f.title); $('lead-note').textContent = '';
-  showWool(type, layoutCard(type, card)); showFortune(f); setMode('card');
-  await open({ x: W / 2, y: H * .6 }, type, img);
+  $('lead-who').textContent = `${by}이 뽑은 ${f.saju ? '사주 운세' : '운세'}`.replace('친구이', '친구가');
+  $('lead-title').textContent = polite(f.title);
+  $('shear-title').textContent = `${by}이 양을 보냈어요`.replace('친구이', '친구가'); $('shear-text').textContent = '털을 문질러 깎으면 인사말이 나와요';
+  $('peek').textContent = `${by} 운세 보기`;
+  showWool(layoutCard(style, card)); showFortune(f); wear(style); setMode('card');
+  if (art[0] && art[1]) startShear(style, art); // 그림을 못 받았으면 털 없이 바로 보여 준다
+  await open({ x: W / 2, y: H * .6 }, style.cut, img);
+  if (shear) shear.settle(); else finishShear();
 }
+
+/* ───────── 털 깎기 ───────── */
+// 복슬복슬한 털 뭉치로 양을 덮고, 손가락이 지나간 자리만 떨어뜨린다
+let shear = null;
+function startShear({ cut, dye, props }, [puff, face, clipper]) {
+  const c = $('fluff'), g = c.getContext('2d'), q = Math.min(2.6, document.querySelector('.hero').clientWidth / 390 * (devicePixelRatio || 1) || 2);
+  const shades = [1, .955, 1.03].map(k => tint(puff, DYES[dye][1].map(v => Math.min(255, v * k))));
+  const tufts = [];
+  for (let y = -160, row = 0; y <= 165; y += 25, row++) for (let x = -205; x <= 205; x += 27) {
+    const px = x + rand(-6, 6) + (row % 2 ? 13 : 0), py = y + rand(-5, 5);
+    if ((px / 212) ** 2 + (py / 172) ** 2 < 1) tufts.push({ x: 195 + px, y: 380 + py, r: rand(21, 28), s: shades[Math.floor(rand(0, 3))], turn: rand(0, 6) });
+  }
+  const worn = wornBy(props).map(p => [cache[propSrc(p)], p]), all = tufts.length;
+  let falling = [], pile = [], tool = { x: 300, y: 480 }, busy = false, from = null, over = false, buzz = 0, art = [];
+  Promise.all(worn.map(async ([i, p]) => [await i, p])).then(a => { art = a; paint(); }).catch(() => {});
+  c.width = 470 * q; c.height = 596 * q; c.hidden = false; c.classList.remove('done'); $('title').classList.add('shaggy');
+  document.querySelector('.sheep').append(c); // 도는 동안에는 양과 함께 움직인다
+
+  const blob = (t, k = 1) => { g.save(); g.translate(t.x, t.y); g.rotate(t.turn); g.drawImage(t.s, -t.r * k * 1.08, -t.r * k * 1.08, t.r * 2.16 * k, t.r * 2.16 * k); g.restore(); };
+  function paint() {
+    g.setTransform(q, 0, 0, q, 40 * q, 0); g.clearRect(-40, 0, 470, 596);
+    tufts.forEach(t => blob(t));
+    if (tufts.length) {
+      g.drawImage(face, FACE_AT[0] + faceX(cut) - 278, ...FACE_AT.slice(1));
+      for (const [i, p] of art) { const [x, y, w, h] = p.at; g.drawImage(i, x + shiftOf(p, cut), y, w, h); }
+    }
+    pile.forEach(t => blob(t, .62)); falling.forEach(t => blob(t, .8));
+    if (clipper && !over) g.drawImage(clipper, tool.x - 31, tool.y - 35, 90.3, 108.7);
+  }
+  function drop(t) {
+    if (calm) return;
+    falling.push({ ...t, vx: rand(-50, 50), vy: rand(-120, 20), floor: rand(568, 588), stay: pile.length + falling.length < 60 && Math.random() < .45 });
+  }
+  function step(now) {
+    const dt = Math.min(.04, (now - buzzAt) / 1000); buzzAt = now;
+    falling = falling.filter(t => {
+      t.vy += 900 * dt; t.x += t.vx * dt; t.y += t.vy * dt; t.turn += t.vx * dt * .05;
+      if (t.y < t.floor) return true;
+      if (t.stay) pile.push({ ...t, y: t.floor }); return false;
+    });
+    paint();
+    if (falling.length && shear === me) requestAnimationFrame(step); else busy = false;
+  }
+  let buzzAt = 0;
+  const wake = () => { if (!busy) { busy = true; buzzAt = performance.now(); requestAnimationFrame(step); } };
+  function rub(x, y) {
+    const a = from ?? { x, y }, dx = x - a.x, dy = y - a.y, len = dx * dx + dy * dy || 1; let n = 0;
+    for (let i = tufts.length - 1; i >= 0; i--) {
+      const t = tufts[i], u = Math.max(0, Math.min(1, ((t.x - a.x) * dx + (t.y - a.y) * dy) / len));
+      if (Math.hypot(t.x - a.x - u * dx, t.y - a.y - u * dy) < 40) { tufts.splice(i, 1); drop(t); n++; }
+    }
+    from = tool = { x, y };
+    if (n && performance.now() - buzz > 90) { buzz = performance.now(); Sound.play('snip'); }
+    const done = 1 - tufts.length / all;
+    $('shorn').style.transform = `scaleX(${Math.min(1, done / .75)})`;
+    if (n) { $('shear-title').textContent = done > .45 ? '거의 다 깎았어요' : '싹둑싹둑'; $('shear-text').textContent = done > .45 ? '인사말이 보이기 시작해요' : '조금만 더 깎아 보세요'; }
+    wake(); if (done >= .75) finish();
+  }
+  function finish() {
+    if (over) return;
+    over = true; tufts.splice(0).forEach(drop); c.classList.add('done');
+    Sound.play('baa', .1, 1.2); wake(); paint(); finishShear();
+  }
+  const spot = e => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * 470 - 40, (e.clientY - b.top) / b.height * 596]; };
+  c.onpointerdown = e => { if (over) return; try { c.setPointerCapture(e.pointerId); } catch {} from = null; rub(...spot(e)); };
+  c.onpointermove = e => { if (!over && from && (e.buttons || e.pointerType === 'touch')) for (const p of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) if (!over) rub(...spot(p)); };
+  c.onpointerup = c.onpointercancel = () => { from = null; };
+  const me = shear = { finish, settle() { document.querySelector('.hero').append(c); $('title').classList.remove('shaggy'); paint(); } };
+  paint();
+}
+function finishShear() {
+  setMode('shorn');
+  $('shear-title').textContent = '다 깎았어요!'; $('shear-text').textContent = $('peek').textContent.replace(' 보기', '도 볼 수 있어요');
+  $('shave').hidden = true; $('shorn').parentElement.hidden = true;
+}
+function endShear() { shear = null; $('fluff').hidden = true; $('title').classList.remove('shaggy'); }
+$('shave').addEventListener('click', () => shear?.finish());
+$('peek').addEventListener('click', () => { setMode('peek'); $('lead').scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' }); });
 $('mine').addEventListener('click', () => { history.replaceState(null, '', location.pathname + location.search); backToField(); });
 addEventListener('hashchange', () => { if (readCard()) location.reload(); });
 
 /* ───────── 이미지로 저장 ───────── */
 // 운세는 상세 운세까지, 연하장(greeting)은 양과 인사말만 담는다
-async function makeImage({ f, type, text: t, greeting }) {
-  const tall = greeting ? 660 : 912, w = 1080, u = w / 390, h = Math.round(tall * u), c = document.createElement('canvas');
+// 글을 너비에 맞춰 여러 줄로 나눈다
+function wrapText(s, size, max) {
+  const out = [''];
+  for (const word of s.split(' ')) { const j = out.at(-1) ? out.at(-1) + ' ' + word : word; if (measure(j, size, 400) <= max) out[out.length - 1] = j; else out.push(word); }
+  return out;
+}
+async function makeImage({ f, type, style, text: t, greeting }) {
+  await Promise.all([400, 600, 800].map(k => document.fonts.load(`${k} 17px Pretendard`, '운세')));
+  const parts = greeting ? [] : [['올해의 흐름', f.flow], ['일', f.work], ['돈', f.money], ['사랑', f.love], ['건강', f.health]].map(([k, v]) => [k, wrapText(v, 16, 334)]);
+  const LINE = 25, body = parts.reduce((n, [, v]) => n + 46 + v.length * LINE, 0);
+  const tall = greeting ? 660 : 596 + 88 + body + 226, w = 1080, u = w / 390, h = Math.round(tall * u), c = document.createElement('canvas');
   c.width = w; c.height = h;
   const g = c.getContext('2d');
-  const [sheep, year, felt] = await Promise.all([load(sheepSrc(type)), load('assets/2027.webp'), load('assets/felt.webp'),
-    ...[400, 600, 800].map(k => document.fonts.load(`${k} 17px Pretendard`, '운세'))]);
+  const [sheep, year, felt] = await Promise.all([greeting ? woolImage(style) : load(sheepSrc(type)), load('assets/2027.webp'), load('assets/felt.webp')]);
   g.scale(u, u);
   g.fillStyle = WOOL; g.fillRect(0, 0, 390, tall);
   g.fillStyle = RED; g.fillRect(0, 0, 390, 596);
   g.drawImage(year, 0, 0, 390, 200);
   g.drawImage(sheep, -40, 0, 470, 596);
+  if (greeting) await drawProps(g, style);
   const text = (s, x, y, size, weight = 400, color = INK, align = 'left', gap = 0) => {
     g.font = `${weight} ${size}px Pretendard, sans-serif`; g.fillStyle = color; g.textAlign = align; g.textBaseline = 'middle';
     if ('letterSpacing' in g) g.letterSpacing = gap + 'px';
@@ -553,14 +745,16 @@ async function makeImage({ f, type, text: t, greeting }) {
   if (t.from) text(t.from, 195, y1 + 4 + t.small * .7, t.small, 600, INK, 'center');
   if (greeting) text('2027년 붉은 양의 해 연하장', 195, 628, 16, 600, INK, 'center');
   else {
-    [['일', f.work], ['돈', f.money], ['사랑', f.love], ['건강', f.health]].forEach(([k, v], i) => {
-      text(k, 28, 637 + i * 35.5, 17, 800, '#b92c23'); text(v, 80, 637 + i * 35.5, 17);
-    });
-    g.fillStyle = INK; g.fillRect(28, 778, 334, 2);
-    text('행운의 색', 28, 807, 15); text('행운의 물건', 195, 807, 15);
-    g.beginPath(); g.arc(39, 836, 10.5, 0, 7); g.fillStyle = f.colorCode; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke();
-    text(f.color, 58, 836, 22, 800); text(f.item, 195, 836, 22, 800);
-    text('2027년 붉은 양의 해, 새해 복 많이 받으세요', 195, 882, 15, 600, INK, 'center');
+    text('재미로 보는 2027년 사주', 28, 628, 15, 600); text(`${f.like}, ${f.name}`, 28, 656, 23, 800, INK, 'left', -.6);
+    let y = 684;
+    for (const [k, v] of parts) { text(k, 28, y + 17, 17.5, 800, '#b92c23'); v.forEach((s, i) => text(s, 28, y + 43 + i * LINE, 16)); y += 46 + v.length * LINE; }
+    y += 12; g.fillStyle = INK; g.fillRect(28, y, 334, 2);
+    text('잘 풀리는 달', 28, y + 27, 15); text('한 박자 쉬어 갈 달', 195, y + 27, 15);
+    text(f.good, 28, y + 55, 22, 800); text(f.rest, 195, y + 55, 22, 800);
+    text('행운의 색', 28, y + 94, 15); text('행운의 물건', 195, y + 94, 15);
+    g.beginPath(); g.arc(39, y + 122, 10.5, 0, 7); g.fillStyle = f.colorCode; g.fill(); g.strokeStyle = INK; g.lineWidth = 1.5; g.stroke();
+    text(f.color, 58, y + 122, 22, 800); text(f.item, 195, y + 122, 22, 800);
+    text('2027년 붉은 양의 해, 새해 복 많이 받으세요', 195, y + 176, 15, 600, INK, 'center');
   }
   for (let y = 0; y < tall; y += 512) g.drawImage(felt, 0, y, 512, 512);
   return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('이미지를 만들지 못함')), 'image/jpeg', .92));
@@ -600,7 +794,7 @@ $('save').addEventListener('click', () => saveImage(() => {
 /* ───────── 시작 ───────── */
 load('assets/flock.webp').then(async i => {
   goldAtlas = await load('assets/flock-gold.webp').catch(() => null);
-  atlas = i; resize(); rollGold(); startField();
+  atlas = i; resize(); startField();
 });
 const received = readCard();
 if (received) openCard(received);
@@ -611,7 +805,7 @@ for (const el of [$('name'), $('birth')]) {
   el.addEventListener('blur', () => setTimeout(() => { if (!$('field').hidden && !chosen && !document.activeElement.closest('.who')) resize(); }, 300));
   el.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) el.blur(); });
 }
-$('birth').addEventListener('input', () => hint());
+for (const id of ['name', 'birth']) $(id).addEventListener('input', () => { hint(); $(id).classList.remove('bad'); });
 document.addEventListener('visibilitychange', () => { last = performance.now(); });
 // 양 그림을 미리 받아 두면 뽑을 때 기다리지 않는다
-addEventListener('load', () => { load('assets/2027.webp').catch(() => {}); FLEECE.forEach((_, t) => load(sheepSrc(t)).catch(() => {})); });
+addEventListener('load', () => { load('assets/2027.webp').catch(() => {}); FLEECE.forEach((_, t) => load(sheepSrc(t)).catch(() => {})); PROPS.forEach(p => load(propSrc(p)).catch(() => {})); });

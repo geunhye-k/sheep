@@ -33,6 +33,7 @@ const Sound = (() => {
   const sounds = {
     baa: (c, t, pitch) => baa(c, t, pitch),
     pop: (c, t) => tone(c, t, 190, 70, .16, .5),
+    snip: (c, t) => { tone(c, t, 130, 105, .09, .1, 'sawtooth'); tone(c, t, 1900, 1500, .03, .05, 'square'); },
     tick: (c, t) => tone(c, t, 900, 700, .05, .12, 'square'),
     dash: (c, t) => { baa(c, t, 1.7, .28, .4); tone(c, t, 400, 1300, .18, .12, 'triangle'); },
     win: (c, t) => { [523, 659, 784, 1047, 1319, 1568].forEach((f, i) => tone(c, t + i * .09, f, f, i > 4 ? .9 : .3, .16, 'triangle')); baa(c, t + .7, 1.25, 1, .4); },
