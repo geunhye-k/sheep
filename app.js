@@ -21,7 +21,7 @@ const FLEECE = [
   { name: '늑대', legs: [-22, -10, 12, 24], belly: 22, half: 47, tall: 62, big: 330, room: 250 },
 ];
 const WOLF = 13, WOLF_CHANCE = 1 / 3; // 고른 양이 늑대일 확률. 두 번 잇달아 나오지는 않는다
-const GOLD = 12, GOLD_CHANCE = 1 / 15; // 이름과 생일로 정해진다(saju.js 의 luck). 값을 올려도 이미 당첨된 사람은 그대로 당첨
+const GOLD = 12, GOLD_CHANCE = 1 / 50; // 이름과 생일로 정해진다(saju.js 의 luck). 값을 올려도 이미 당첨된 사람은 그대로 당첨
 const TOP = 184, BOTTOM = 562; // 결과 화면에서 털이 시작하고 끝나는 높이 (너비 390 기준)
 
 const loadImage = src => new Promise((ok, no) => {
